@@ -121,6 +121,62 @@ const reserveInventory = async(
 }
 
 
+const releaseInventory = async(orderId)=>{
+  const session = mongoose.startSession();
+
+  try {
+    let released = false;
+    (await session).withTransaction(
+      async()=>{
+        const reservation = await InventoryReservation.findOneAndUpdate(
+          {
+            orderId,
+            status:'RESERVED'
+          },
+          {
+            $set:{
+              status:'RELEASED'
+            }
+          },
+          {
+            new :true,
+            session
+          }
+        );
+        if(!reservation){
+          return;
+        }
+
+        // Restore all requested stock
+        for(const item of reservation.items){
+          await MenuItem.updateOne(
+            {
+              _id:item.itemId,
+              outlet: reservation.outletId 
+            },
+            {
+              $ind:{
+                stock:item.quantity
+              }
+            },
+            {
+              session
+            }
+          )
+        }
+        released = true;
+      }
+    );
+    return{
+      success:true,
+      released
+    }
+  }finally {
+    await session.endSession();
+  }
+}
+
 module.exports = {
-  reserveInventory
+  reserveInventory,
+  releaseInventory
 }
