@@ -6,6 +6,7 @@ const vendorRoutes = require("./src/routes/vendorRoutes");
 const outletRoutes = require("./src/routes/outletRoutes");
 const menuCategoryRoutes = require("./src/routes/menuCategoryRoutes");
 const menuItemRoutes = require("./src/routes/menuItemRoutes");
+const inventoryRoutes = require('./src/routes/inventoryRoutes')
 
 app.use(cors());
 app.use(express.json());
@@ -15,6 +16,8 @@ app.use("/vendor", vendorRoutes);
 app.use("/outlet", outletRoutes);
 app.use("/menu-category", menuCategoryRoutes);
 app.use("/menu-item", menuItemRoutes);
+app.use("/inventory",inventoryRoutes)
+
 
 app.get('/',(req,res)=>{
     res.send("Welcome to FoodStack!")
