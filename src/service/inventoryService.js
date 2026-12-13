@@ -1,0 +1,126 @@
+const mongoose = require('mongoose');
+const MenuItem = require('../models/MenuItem');
+const InventoryReservation = require('../models/InventaryReservation');
+
+const reserveInventory = async(
+  {
+    orderId,
+    outletId,
+    items 
+  }
+) => {
+  // 1. Validate and aggregate duplicate items.
+  const itemMap = new Map();
+  for(const item of items){
+    const quantity = Number(item.quantity);
+    if(
+      !mongoose.isValidObjectId(item._id) || !mongoose.isSafeInteger(quantity) || quantity <= 0
+    ){
+      throw new Error('INVALID_INVENTORY_REQUEST');
+    }
+
+    const id = String(item._id);
+
+    itemMap.set(
+      id, (itemMap.get(id) || 0) + quantity
+    );
+  }
+
+  const aggregatedItems = [...itemsMap].map(
+    ([itemId,quantity]) => (
+      {
+        itemId,
+        quantity 
+      }
+    )
+  );
+  // 2. Check whether this order already has a reservation
+
+  const existing = await InventoryReservation.findOne(
+    {
+      orderId
+    }
+  )
+  if(existing){
+    if(existing.status === 'RESERVED' || existing.status === 'CONFIRMED'){
+      return existing;
+    } 
+    throw new Error("RESERVATION_ALREADY_CLOSED");
+  }
+
+  const session = await mongoose.startSession();
+
+  try {
+    let reservation;
+    await session.withTransaction(
+      async()=>{
+        for(const item of aggregatedItems){
+          const updatedItem = await MenuItem.findOneAndUpdate(
+            {
+              _id:item.itemId,
+              outlet:outletId,
+              stock:{
+                $gte:item.quantity,
+                isAvailable:true,
+                status:'Active'
+              }
+            },
+            {
+              $ind:{
+                stock: -item.quantity
+              }
+            },
+            {
+              new :true,
+              session
+            }
+          );
+          if(!updatedItem){
+            throw new Error(`INSUFFICIENT_STOCK:${item.itemId}`);
+          }
+        }
+
+        const created = await InventoryReservation.create(
+          [
+            {
+              orderId,
+              outletId,
+              items:aggregatedItems,
+              status:'RESERVED',
+              expiresAt: new Date(
+                Date.now()+ 5*60*1000
+              )
+            }
+          ],
+          {
+            session
+          }
+        )
+
+        reservation = created[0]; 
+      }
+    )
+
+    return reservation;
+  } catch (error) {
+    // A concurrent retry may have created this order's reservation
+
+    if(error.code === 11000){
+      const existing = await InventoryReservation.findOne(
+        {
+          orderId
+        }
+      )
+
+      if(existing) return existing;
+    }
+    throw error;
+  }finally{
+    await session.endSession();
+  }
+}
+
+
+module.exports = {
+  reserveInventory
+}
