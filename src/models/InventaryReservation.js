@@ -15,7 +15,7 @@ const inventoryReservationSchema = new mongoose.Schema(
     },
     items:[
       {
-        itemsId:{
+        itemId:{
           type:mongoose.Schema.Types.ObjectId,
           ref:'MenuItem',
           required:true

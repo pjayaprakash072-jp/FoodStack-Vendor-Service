@@ -12,9 +12,13 @@ const reserveInventory = async(
   // 1. Validate and aggregate duplicate items.
   const itemMap = new Map();
   for(const item of items){
+
     const quantity = Number(item.quantity);
+    
     if(
-      !mongoose.isValidObjectId(item._id) || !mongoose.isSafeInteger(quantity) || quantity <= 0
+      !mongoose.isValidObjectId(item._id) || 
+      !Number.isSafeInteger(quantity) || 
+      quantity <= 0
     ){
       throw new Error('INVALID_INVENTORY_REQUEST');
     }
@@ -26,7 +30,7 @@ const reserveInventory = async(
     );
   }
 
-  const aggregatedItems = [...itemsMap].map(
+  const aggregatedItems = [...itemMap].map(
     ([itemId,quantity]) => (
       {
         itemId,
@@ -61,12 +65,12 @@ const reserveInventory = async(
               outlet:outletId,
               stock:{
                 $gte:item.quantity,
-                isAvailable:true,
-                status:'Active'
-              }
+              },
+              isAvailable:true,
+              status:'Active',
             },
             {
-              $ind:{
+              $inc:{
                 stock: -item.quantity
               }
             },
@@ -122,11 +126,11 @@ const reserveInventory = async(
 
 
 const releaseInventory = async(orderId)=>{
-  const session = mongoose.startSession();
+  const session = await mongoose.startSession();
 
   try {
     let released = false;
-    (await session).withTransaction(
+    await session.withTransaction(
       async()=>{
         const reservation = await InventoryReservation.findOneAndUpdate(
           {
@@ -155,7 +159,7 @@ const releaseInventory = async(orderId)=>{
               outlet: reservation.outletId 
             },
             {
-              $ind:{
+              $inc:{
                 stock:item.quantity
               }
             },

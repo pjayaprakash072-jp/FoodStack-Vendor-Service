@@ -15,7 +15,7 @@ const reserveStock = async (req,res)=>{
       !outletId ||
       !Array.isArray(items) ||
       items.length ===0 || 
-      !items.every(item => item.itemId && item.quantity !== undefined)){
+      !items.every(item => item._id && item.quantity !== undefined)){
         return res.status(400).json(
           {
             message:'Invalid inventory reservation request'
