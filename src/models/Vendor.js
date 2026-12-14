@@ -3,7 +3,6 @@ const vendorSchema = new mongoose.Schema(
     {
         authId:{
             type:mongoose.Schema.Types.ObjectId,
-            ref:"VendorAuth",
             required:true,
             unique:true
         },
@@ -75,13 +74,11 @@ const vendorSchema = new mongoose.Schema(
         orders:[
             {
                 type:mongoose.Schema.Types.ObjectId,
-                ref:"Order"
             }
         ],
         managers:[
             {
                 type:mongoose.Schema.Types.ObjectId,
-                ref:"Manager"
             }
         ]
     },

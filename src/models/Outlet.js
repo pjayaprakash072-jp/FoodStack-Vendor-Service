@@ -88,12 +88,10 @@ const outletSchema = new mongoose.Schema(
         orders:[
             {
                 type:mongoose.Schema.Types.ObjectId,
-                ref:"Order"
             }
         ],
         manager:{
             type:mongoose.Schema.Types.ObjectId,
-            ref:"Manager"
         }
     },
     {
