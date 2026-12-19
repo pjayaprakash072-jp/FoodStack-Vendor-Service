@@ -106,28 +106,122 @@ const createOutlet = async (req, res) => {
 
 const getAllOutlets = async (req, res) => {
     try {
-        const cachekey = "outlets:all";
-        const cachedOutlets = await getCache(cachekey);
-        if(cachedOutlets){
-            console.log("Redis CACHE HIT - getAllOutlets");
+
+
+        // PAGINATION REQUEST
+        if(req.query.page != undefined){
+            const page = Math.max(
+                1,
+                parseInt(req.query.page,10) || 1
+            );
+
+            const limit = Math.min(
+                50,
+                Math.max(1,parseInt(req.query.limit,10) || 8 )
+            )
+
+            const skip = (page - 1) * limit;
+
+            const search = (req.query.search || "").trim();
+
+            const filter = {};
+
+            if(search){
+                const safeSearch = search.replace(
+                    /[.*+?^${}()|[\]\\]/g,
+                    "\\$&"
+                );
+
+                filter.$or = [
+                    { name: {$regex: safeSearch , $options: "i"}  },        // i -> case inSensitive.
+                    { city: {$regex: safeSearch , $options: "i"}  },
+                    { area: {$regex: safeSearch , $options: "i"}  }
+                ];
+            }
+
+            const cacheKey = `outlet:page:${page}:limit:${limit}:search:${search.toLowerCase()}`;
+
+            const cachedOutlets = await getCache(cacheKey);
+
+            if(cachedOutlets){
+                console.log("Redis CACHE HIT - getAllOutlets");
+
+                return res.status(200).json(
+                    {
+                        message: "Outlets retrieved successfully!",
+                        outlets: cachedOutlets.outlets,
+                        pagination: cachedOutlets.pagination,
+                        source:"Redis"
+                    }
+                )
+            }
+
+            console.log("Redis CACHE MISS - getAllOutlets");
+
+            const [outlets,totalItems] = await Promise.all(
+                [
+                    Outlet.find(filter)
+                        .populate("vendor","name email phone")
+                        .sort({createdAt: -1,_id : -1})
+                        .skip(skip)
+                        .limit(limit),
+                        Outlet.countDocuments(filter)
+                ]
+            );
+
+            const totalPages = Math.ceil(totalItems / limit);
+
+            const pagination = {
+                currentPage: page,
+                limit,
+                totalItems,
+                totalPages,
+                hasNextPage: page< totalPages,
+                hasPreviousPage: page > 1
+            };
+
+            const responseData = {
+                outlets,
+                pagination
+            }
+
+            await setCache(cacheKey
+                ,responseData, 300
+            );
+
             return res.status(200).json(
                 {
-                    message:"Outlets retrieved successfully",
-                    outlets:cachedOutlets,
-                    source:"Redis"
+                    message:"Outlets retrieved successfully!",
+                    ...responseData,
+                    source:"mongoDB"
                 }
             )
         }
-        console.log("Redis CACHE MISS - getAllOutlets")
-        const outlets = await Outlet.find().populate('vendor', 'name email phone');
-        await setCache(cachekey,outlets,300)
-        res.status(200).json(
-            {
-                message: "Outlets retrieved successfully",
-                outlets,
-                source:"mongoDB"
+        // GET ALL OUTLETS (NO PAGINATION)
+        else{
+            const cachekey = "outlets:all";
+            const cachedOutlets = await getCache(cachekey);
+            if(cachedOutlets){
+                console.log("Redis CACHE HIT - getAllOutlets");
+                return res.status(200).json(
+                    {
+                        message:"Outlets retrieved successfully",
+                        outlets:cachedOutlets,
+                        source:"Redis"
+                    }
+                )
             }
-        );
+            console.log("Redis CACHE MISS - getAllOutlets")
+            const outlets = await Outlet.find().populate('vendor', 'name email phone');
+            await setCache(cachekey,outlets,300)
+            res.status(200).json(
+                {
+                    message: "Outlets retrieved successfully",
+                    outlets,
+                    source:"mongoDB"
+                }
+            );
+        }
     } catch (error) {
         console.error(error);
         res.status(500).json(
