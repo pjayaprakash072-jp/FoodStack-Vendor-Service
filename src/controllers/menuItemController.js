@@ -134,20 +134,33 @@ const getAllMenuItems = async (req, res) => {
 const getMenuItemById = async (req, res) => {
     try {
         const menuItemId = req.params.menuItemId;
+        const {validateAvailability} = req.query;
         const cacheKey =`menuItem:${menuItemId}`;
-        const cachedItem = await getCache(cacheKey);
-        if(cachedItem){
-            console.log("Redis  CACHE HIT - getMenuItemById");
-            return res.status(200).json(
-                {
-                    message:"Menu item fetched successfully",
-                    menuItem:cachedItem,
-                    source:"Redis"
+        
+        let menuItem;
+        let source;
+        if(validateAvailability === 'true'){
+            menuItem = await MenuItem.findById(menuItemId).populate('outlet' , 'name').populate('category','name')
+            source = "mongoDB";
+        }else{
+            const cachedItem = await getCache(cacheKey);
+            if(cachedItem){
+                menuItem = cachedItem;
+                source = "Redis";
+            }else{
+                menuItem = await MenuItem.findById(menuItemId).populate('outlet' , 'name').populate('category','name')
+                if (!menuItem) {
+                    return res.status(404).json(
+                        {
+                            message: "Menu item not found" 
+                        }
+                    );
                 }
-            )
+                source = "mongoDB";
+                await setCache(cacheKey,menuItem,30);
+            }
         }
-        console.log("Redis CACHE MISS - getMenuItemById");
-        const menuItem = await MenuItem.findById(menuItemId).populate('outlet' , 'name').populate('category','name')
+
         if (!menuItem) {
             return res.status(404).json(
                 {
@@ -155,12 +168,21 @@ const getMenuItemById = async (req, res) => {
                 }
             );
         }
-        await setCache(cacheKey,menuItem,30);
+
+
+        if(validateAvailability === 'true' && (!menuItem.isAvailable || menuItem.stock <=0) ){
+            return res.status(409).json(
+                {
+                    message:"Menu item is currently unavailabel!",
+                    code:"ITEM_UNAVAILABLE"
+                }
+            )
+        }
         res.status(200).json(
             {
                 message:"Menu item fetched successfully",
                 menuItem,
-                source:"mongoDb"
+                source
             }
         );
     } catch (err) {
