@@ -110,25 +110,25 @@ const getAllOutlets = async (req, res) => {
 
         // PAGINATION REQUEST
         if(req.query.page != undefined){
-            const page = Math.max(
+            const page = Math.max(                                   // Get the requested page number.
                 1,
                 parseInt(req.query.page,10) || 1
             );
 
-            const limit = Math.min(
+            const limit = Math.min(                                  // Get the number of records to return per page.
                 50,
                 Math.max(1,parseInt(req.query.limit,10) || 8 )
             )
 
-            const skip = (page - 1) * limit;
+            const skip = (page - 1) * limit;                          // Calculate how many documents should be skipped.
 
-            const search = (req.query.search || "").trim();
+            const search = (req.query.search || "").trim();            // Get the optional search keyword.
 
-            const filter = {};
+            const filter = {};                                         // Initialize an empty MongoDb filter.
 
-            if(search){
+            if(search){                                                // search is used when search param is porvided.
                 const safeSearch = search.replace(
-                    /[.*+?^${}()|[\]\\]/g,
+                    /[.*+?^${}()|[\]\\]/g,                              // the character like *,.,+,... are treated as normal test instead of regular expression operators.
                     "\\$&"
                 );
 
@@ -157,15 +157,17 @@ const getAllOutlets = async (req, res) => {
             }
 
             console.log("Redis CACHE MISS - getAllOutlets");
-
+            // Promist.all() improves efficiency by running both queries concurrently.
             const [outlets,totalItems] = await Promise.all(
                 [
                     Outlet.find(filter)
-                        .populate("vendor","name email phone")
-                        .sort({createdAt: -1,_id : -1})
+                        .populate("vendor","name email phone")      // Populate vendor reference with only the required fields.
+                        .sort({createdAt: -1,_id : -1})             // sort by newest creation date first.
                         .skip(skip)
-                        .limit(limit),
-                        Outlet.countDocuments(filter)
+                        .limit(limit)
+                        ,
+
+                        Outlet.countDocuments(filter)               // count all matching documets for pagination calculations.
                 ]
             );
 

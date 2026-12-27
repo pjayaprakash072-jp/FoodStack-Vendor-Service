@@ -69,11 +69,22 @@ const reserveInventory = async(
               isAvailable:true,
               status:'Active',
             },
-            {
-              $inc:{
-                stock: -item.quantity
+            [
+              {
+                $set:{
+                  stock:{
+                    $subtract:['$stock',item.quantity]      // Decrease stock by quantity.
+                  }
+                }
+              },
+              {
+                $set:{
+                  isAvailable:{
+                    $gt:['$stock',0]                        // if stock is 0 then false or true.
+                  }
+                }
               }
-            },
+            ],
             {
               new :true,
               session
@@ -158,11 +169,29 @@ const releaseInventory = async(orderId)=>{
               _id:item.itemId,
               outlet: reservation.outletId 
             },
-            {
-              $inc:{
-                stock:item.quantity
+            [
+              {
+                $set:{
+                  stock:{
+                    $add:['$stock',item.quantity]
+                  }
+                }
+              },
+              {
+                $set:{
+                  isAvailable:{
+                    $and:[
+                      {
+                        $gt:['$stock',0]
+                      },
+                      {
+                        $eq:['$status','Active']
+                      }
+                    ]
+                  }
+                }
               }
-            },
+            ],
             {
               session
             }
