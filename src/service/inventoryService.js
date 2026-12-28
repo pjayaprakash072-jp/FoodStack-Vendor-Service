@@ -87,7 +87,8 @@ const reserveInventory = async(
             ],
             {
               new :true,
-              session
+              session,
+              updatePipeline: true
             }
           );
           if(!updatedItem){
@@ -193,7 +194,8 @@ const releaseInventory = async(orderId)=>{
               }
             ],
             {
-              session
+              session,
+              updatePipeline: true
             }
           )
         }
